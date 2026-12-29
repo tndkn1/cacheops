@@ -1,0 +1,43 @@
+[Unit]
+Description=cacheops: 不要なキャッシュ・生成物・古いログの検出と、Slack への削除の提案
+Documentation=file:///opt/cacheops/README.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# 検出と通知だけ。消すのは人が cacheops clean を実行したとき (このユニットには消す権限がない)
+ExecStart=/opt/cacheops/cacheops run
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=50%
+MemoryMax=1G
+TimeoutStartSec=40min
+# ファイルシステムは読むだけ。書けるのは状態 DB だけ
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/cacheops
+# /tmp の古いファイルを調べるので、分けない (読むだけ)
+PrivateTmp=false
+NoNewPrivileges=true
+# ほかの利用者のファイルを読むためだけ
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+AmbientCapabilities=
+UMask=0077
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+# RestrictSUIDSGID は付けない。openat2 を ENOSYS で塞ぎ、ファイルの範囲を何も調べられなくなる (ADR 0010)。
+# 書ける場所は root だけが入れる /var/lib/cacheops (0700) だけで、NoNewPrivileges も付けている
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# Slack (inet) と docker のソケット (unix)
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

@@ -1,0 +1,10 @@
+[Unit]
+Description=cacheops を毎日実行する
+
+[Timer]
+OnCalendar=*-*-* 08:30
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

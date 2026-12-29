@@ -1,0 +1,37 @@
+# cacheops の設定例。/etc/cacheops/config.yaml に置く (install.sh が無い場合だけコピーする)。
+# 書いてあるのは既定値。省略した項目も既定値になる。未知のキーはエラーになる (綴りの誤りを防ぐ)。
+# scan: や notify: の中を全部消すときは、その行も消す (値が空だとエラーになる)。
+
+# host_label: web-01                       # 通知に出す名前 (既定: hostname)
+data_dir: /var/lib/cacheops
+secrets_file: /etc/cacheops/secrets.env    # SLACK_WEBHOOK_URL=... (0600)
+
+scan:
+  # 止める範囲: packages (apt / dnf) / user-cache / dev (target・node_modules など) / docker /
+  #             journal / logs / tmp / crash
+  disable: []
+  exclude: []              # 提案しないパス (glob。* は / にも一致)。例: ["/home/*/work/important/*"]
+  min_size: 100M           # これより小さいものは提案しない
+  idle: 30d                # この期間、更新がないものを「使っていない」とみなす
+  large: 1G                # 決まった場所のキャッシュ (npm・pip など) は、使っていてもこの大きさから提案する
+  homes: []                # ホームディレクトリ。空なら /etc/passwd の root と UID 1000 以上
+  dev_roots: []            # ホームのほかに開発の生成物を探す場所。例: [/srv]
+  log_dir: /var/log
+  logs_idle: 90d           # ローテーション済みのログの保管期間
+  journal_max: 1G          # systemd-journald のログに残す大きさ
+  tmp_dirs: [/tmp, /var/tmp]
+  tmp_idle: 10d
+  crash_dirs: [/var/crash, /var/lib/systemd/coredump]
+  crash_idle: 14d
+  max_entries: 10000000    # 1 回に調べるファイル数の上限
+  timeout: 20m             # 1 回に調べる時間の上限
+
+notify:
+  enabled: true
+  webhook_env: SLACK_WEBHOOK_URL
+  remind_every: 7d         # 片付いていないものを再び知らせる間隔。0 なら新しいものだけ
+  report_resolved: true    # 知らせたものが片付いたら報告する
+  quiet_when_empty: true   # 何もない日は送らない
+  max_items: 20
+  mention: "<!here>"
+  mention_disk_percent: 85 # 使用率がこれ以上のファイルシステムがあるときだけメンションする

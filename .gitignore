@@ -1,0 +1,8 @@
+/target
+/dev-data
+*.log
+secrets.env
+/cacheops_bin_*.cdx.json
+/cacheops.cbom.cdx.json
+__pycache__/
+/dist

@@ -1,0 +1,114 @@
+name: release
+
+# v* のタグで、検査・ビルドをしてリリースの下書きを作る。公開は人が中身を見てから行う (ADR 0011)
+on:
+  push:
+    tags: ["v*"]
+  # 配布物の作り方を変えたときは、公開せずにビルドだけ確かめる
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/package.sh
+      - scripts/licenses.py
+      - install.sh
+      - Cargo.toml
+
+permissions:
+  contents: read
+
+jobs:
+  # 試験・脆弱性の検査・SBOM と CBOM・秘密のスキャン
+  ci:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    strategy:
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-latest
+            rustup_sha256: dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+            rustup_sha256: 62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    # glibc 2.34 でビルドし、RHEL 9・Debian 12・Ubuntu 22.04 以降で動くようにする
+    container: almalinux:9@sha256:02df05719ef287ebd0df0a1eedb9172a00bd70703aed7b25660e426b8e0d6047
+    steps:
+      - run: dnf -y -q install gcc gcc-c++ make cmake git python3 tar gzip
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: タグと Cargo.toml の版が同じか
+        if: github.event_name == 'push'
+        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)"
+      # コンテナに rustup がないと、次の rust-toolchain が curl | sh で入れてしまう。版を固定し、確かめてから入れる (ADR 0012)
+      - name: rustup
+        env:
+          RUSTUP_VERSION: 1.29.4
+          # static.rust-lang.org の rustup-init.sha256
+          RUSTUP_SHA256: ${{ matrix.rustup_sha256 }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          d=$(mktemp -d)
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 5 --max-time 300 -o "$d/rustup-init" \
+            "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$TARGET/rustup-init"
+          echo "$RUSTUP_SHA256  $d/rustup-init" | sha256sum -c -
+          chmod 0755 "$d/rustup-init"
+          "$d/rustup-init" -y --default-toolchain none --no-modify-path
+          rm -r "$d"
+          echo "${CARGO_HOME:-$HOME/.cargo}/bin" >> "$GITHUB_PATH"
+      - name: rustup が見えるか (見えなければ curl | sh に落ちる前に止める)
+        run: command -v rustup
+      # 配るものなので、ほかの実行が書いたキャッシュは使わない
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: cargo build --release --locked --target "$TARGET"
+        env:
+          TARGET: ${{ matrix.target }}
+      - name: 配布物を作る
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" scripts/package.sh "$TARGET"
+        env:
+          TARGET: ${{ matrix.target }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  draft:
+    if: github.event_name == 'push'
+    needs: [ci, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # リリースの下書き
+      id-token: write # 来歴の証明の署名
+      attestations: write # 来歴の証明の保存
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: チェックサム
+        run: |
+          cd dist
+          test "$(find . -name '*.tar.gz' | wc -l)" = 2
+          test "$(find . -name '*.cdx.json' | wc -l)" = 3
+          sha256sum -- *.tar.gz *.cdx.json > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: 下書き
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes "変更点は [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md)。" dist/*
