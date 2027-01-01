@@ -30,3 +30,4 @@
 | [0011](0011-public-release.md) | MIT OR Apache-2.0 で公開し、タグからバイナリのリリースを作る | 採用 |
 | [0012](0012-verified-rustup-init.md) | 配布物のビルドでは、版を固定した rustup-init を sha256 で確かめて入れる | 採用 |
 | [0013](0013-immutable-releases.md) | 公開したリリースは、成果物もタグも変えられないようにする | 採用 |
+| [0014](0014-weekly-audit.md) | 依存の脆弱性検査を、変更がなくても週 1 回行う | 採用 |

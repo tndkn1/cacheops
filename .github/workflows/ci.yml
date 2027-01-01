@@ -33,16 +33,9 @@ jobs:
           test ! -s /tmp/payload.json || python3 -c 'import json; print(json.load(open("/tmp/payload.json"))["text"])'
       - run: shellcheck install.sh scripts/package.sh
 
-  # 依存の既知の脆弱性 (RustSec)。cargo-audit は版を固定し、ロックファイルどおりにビルドする
+  # 依存の既知の脆弱性。中身は週 1 回の検査と同じもの (ADR 0014)
   audit:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-      - run: cargo install cargo-audit --version 0.23.0 --locked
-      - run: cargo audit
+    uses: ./.github/workflows/audit.yml
 
   # SBOM (CycloneDX 1.6 JSON)。ロックファイルの依存を、対応するアーキテクチャごとに書き出して成果物に残す (ADR 0005)
   sbom:
