@@ -108,6 +108,7 @@ sudo cacheops history                      # 直近の実行と、誰がいつ�
 
 `cargo test`・`cargo clippy --all-targets -- -D warnings`・`cargo fmt --check`。設計の判断は [docs/adr](docs/adr/README.md)。
 CI で SBOM と CBOM (CycloneDX 1.6) を作り、成果物に残す。
+依存の脆弱性検査 (`cargo audit`) は、変更のときに加えて週 1 回行う (ADR 0014)。
 
 リリースは、`Cargo.toml` の版と [CHANGELOG.md](CHANGELOG.md) を直して `main` に入れ、`v<版>` のタグを打つ。CI が下書きを作るので、
 中身を確かめて公開する (ADR 0011)。

@@ -1,0 +1,26 @@
+name: audit
+
+# 依存の既知の脆弱性 (RustSec)。コードが変わらなくても勧告は増えるので、週 1 回も調べる (ADR 0014)
+on:
+  schedule:
+    # 毎週月曜 09:17 (日本時間)。混み合う毎時 0 分を避ける
+    - cron: "17 0 * * 1"
+  workflow_dispatch:
+  # push・PR・リリースの前の検査 (ci.yml)
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # cargo-audit は版を固定し、ロックファイルどおりにビルドする
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - run: cargo install cargo-audit --version 0.23.0 --locked
+      - run: cargo audit
